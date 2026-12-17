@@ -49,9 +49,12 @@ async function carregar(){
   $('atualizar').disabled = true;
   $('aviso').textContent = 'Buscando vídeos…';
   try{
-    const r = await fetch('/api/videos?n=' + $('n').value);
-    if(!r.ok) throw new Error(await r.text());
+    // No seu computador usa o servidor.py; no GitHub Pages lê o videos.json
+    const local = ['localhost','127.0.0.1'].includes(location.hostname);
+    const r = await fetch(local ? 'api/videos?n=' + $('n').value : 'videos.json', {cache:'no-store'});
+    if(!r.ok) throw new Error(local ? await r.text() : 'videos.json não encontrado (código ' + r.status + ').');
     const perfis = await r.json(), erros = [];
+    for(const p of perfis) p.videos = p.videos.slice(0, +$('n').value);
     $('mosaico').replaceChildren();
     for(const p of perfis){
       if(p.erro) erros.push(p.nome + ': ' + p.erro);
@@ -67,7 +70,7 @@ async function carregar(){
       }
     }
     $('aviso').textContent = erros.join('\n');
-  }catch(e){ $('aviso').textContent = 'Não foi possível buscar os vídeos. Confira se o servidor.py está rodando. ' + e.message; }
+  }catch(e){ $('aviso').textContent = 'Não foi possível buscar os vídeos. ' + e.message; }
   $('atualizar').disabled = false;
 }
 $('tam').oninput = e => $('mosaico').style.setProperty('--t', e.target.value + 'px');
