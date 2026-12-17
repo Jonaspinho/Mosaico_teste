@@ -3,116 +3,76 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mosaico de perfis</title>
+<title>Mosaico de vídeos</title>
 <style>
-:root{color-scheme:light;--bg:#dfe3ea;--card:#fff;--ink:#17203a;--line:#b9c0ce}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#151a2a;--card:#212840;--ink:#eef0f7;--line:#3b4463}}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px}
-h1{font-size:28px;font-stretch:condensed;margin:0 auto 0 0}
-input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:4px;padding:6px 10px}
-#aviso{margin:0 14px 10px}
-main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:6px;padding:6px}
-article{background:var(--card);border-top:5px solid var(--c)}
-article a{display:block;padding:8px 10px;color:inherit;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-iframe{display:block;width:100%;height:600px;border:0;background:#fff}
-.video iframe{height:auto;aspect-ratio:16/9}
-article p{padding:0 10px 10px;margin:0}
+:root{color-scheme:light;--bg:#dfe3ea;--card:#fff;--ink:#17203a}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#151a2a;--card:#212840;--ink:#eef0f7}}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 "Segoe UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px}
+h1{font-size:22px;margin:0 auto 0 0}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid #8891a8;border-radius:4px;padding:4px 8px}
+#aviso{margin:0 10px 6px;white-space:pre-line}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--t,160px),1fr));gap:4px;padding:4px}
+.bloco{all:unset;cursor:pointer;position:relative;aspect-ratio:9/16;background:#000;color:#fff;overflow:hidden}
+.bloco:focus-visible{outline:3px solid #f5a623;outline-offset:-3px}
+.bloco img{width:100%;height:100%;object-fit:cover}
+.bloco span{position:absolute;inset:auto 0 0;padding:18px 6px 5px;background:linear-gradient(transparent,#000d);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+dialog{border:0;padding:0;background:#000;width:min(94vw,960px)}
+dialog::backdrop{background:#000c}
+dialog iframe{display:block;width:100%;height:min(80vh,540px);border:0}
+dialog.vertical{width:min(94vw,380px)}
+dialog.vertical iframe{height:min(80vh,675px)}
+dialog button{margin:6px}
 </style>
 </head>
 <body>
 <header>
-  <h1>Mosaico de perfis</h1>
-  <label>CSV <input type="file" id="arquivo" accept=".csv,text/csv"></label>
-  <select id="filtro" aria-label="Rede"><option value="">Todas as redes</option><option>YouTube</option><option>TikTok</option><option>Instagram</option><option>Facebook</option></select>
-  <input id="chave" type="password" placeholder="Chave da API do YouTube (opcional)">
+  <h1>Mosaico de vídeos</h1>
+  <label>Vídeos por perfil <select id="n"><option>1</option><option selected>3</option><option>6</option></select></label>
+  <label>Tamanho <input type="range" id="tam" min="100" max="300" value="160"></label>
   <button id="atualizar">Atualizar</button>
 </header>
-<p id="aviso">Escolha um arquivo CSV com as colunas nome e link.</p>
+<p id="aviso"></p>
 <main id="mosaico"></main>
+<dialog id="tela"><form method="dialog"><button>Fechar</button></form><div id="palco"></div></dialog>
 <script>
 const $ = id => document.getElementById(id);
-const cores = {YouTube:'#e02f2f',TikTok:'#12b5b0',Instagram:'#c13584',Facebook:'#1877f2'};
-let perfis = [], rodada = 0;
-
-function lerCSV(texto){
-  const sep = texto.split('\n')[0].includes(';') ? ';' : ',';
-  const linhas = texto.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim())
-    .map(l => l.split(sep).map(c=>c.trim().replace(/^"|"$/g,'')));
-  const cab = (linhas[0]||[]).map(c=>c.toLowerCase());
-  const iLink = cab.indexOf('link'), iNome = cab.indexOf('nome');
-  if(iLink < 0) throw new Error('O CSV precisa de uma coluna chamada "link".');
-  return linhas.slice(1).map(l=>({nome:l[iNome]||l[iLink], link:l[iLink]||''}));
+function tocar(v, vertical){
+  const f = document.createElement('iframe');
+  f.src = v.player; f.allow = 'autoplay; fullscreen'; f.referrerPolicy = 'strict-origin-when-cross-origin';
+  $('palco').replaceChildren(f);
+  $('tela').className = vertical ? 'vertical' : '';
+  $('tela').showModal();
 }
-
-function card(rede, nome, link, src, video){
-  const a = document.createElement('article');
-  a.style.setProperty('--c', cores[rede]||'#888');
-  if(video) a.className='video';
-  const t = document.createElement('a');
-  t.textContent = nome + (rede ? ' ('+rede+')' : '');
-  if(/^https?:\/\//i.test(link)){ t.href=link; t.target='_blank'; t.rel='noopener'; }
-  a.append(t);
-  if(src){
-    const f = document.createElement('iframe');
-    f.src=src; f.title=nome; f.loading='lazy'; f.allowFullscreen=true;
-    f.referrerPolicy='strict-origin-when-cross-origin';
-    a.append(f);
-  }
-  return a;
+$('tela').onclose = () => $('palco').replaceChildren();
+async function carregar(){
+  $('atualizar').disabled = true;
+  $('aviso').textContent = 'Buscando vídeos…';
+  try{
+    const r = await fetch('/api/videos?n=' + $('n').value);
+    if(!r.ok) throw new Error(await r.text());
+    const perfis = await r.json(), erros = [];
+    $('mosaico').replaceChildren();
+    for(const p of perfis){
+      if(p.erro) erros.push(p.nome + ': ' + p.erro);
+      for(const v of p.videos){
+        const b = document.createElement('button');
+        b.className = 'bloco'; b.title = v.titulo || p.nome;
+        if(v.capa){ const i = document.createElement('img'); i.src = v.capa; i.alt = ''; i.loading = 'lazy'; b.append(i); }
+        const s = document.createElement('span');
+        s.textContent = p.nome + ' (' + p.rede + ')';
+        b.append(s);
+        b.onclick = () => tocar(v, p.rede !== 'YouTube');
+        $('mosaico').append(b);
+      }
+    }
+    $('aviso').textContent = erros.join('\n');
+  }catch(e){ $('aviso').textContent = 'Não foi possível buscar os vídeos. Confira se o servidor.py está rodando. ' + e.message; }
+  $('atualizar').disabled = false;
 }
-function erro(el, msg){ const p=document.createElement('p'); p.textContent=msg; el.append(p); return el; }
-
-async function api(rota, params){
-  const r = await fetch('https://www.googleapis.com/youtube/v3/'+rota+'?'+new URLSearchParams({...params,key:$('chave').value.trim()}));
-  const j = await r.json();
-  if(!r.ok) throw new Error(j.error?.message || 'Erro na API do YouTube');
-  return j;
-}
-
-async function youtube(p, u, caixa){
-  const partes = u.pathname.split('/').filter(Boolean);
-  const id = partes[0]==='channel' ? partes[1] : null;
-  const handle = partes[0]?.startsWith('@') ? partes[0] : null;
-  if($('chave').value.trim() && (id||handle)){
-    const c = await api('channels', {part:'contentDetails', ...(id?{id}:{forHandle:handle})});
-    if(!c.items?.length) throw new Error('Canal não encontrado.');
-    const v = await api('playlistItems', {part:'snippet', maxResults:4, playlistId:c.items[0].contentDetails.relatedPlaylists.uploads});
-    caixa.replaceWith(...v.items.map(i => card('YouTube', p.nome+': '+i.snippet.title, p.link,
-      'https://www.youtube.com/embed/'+encodeURIComponent(i.snippet.resourceId.videoId), true)));
-  } else if(id){
-    caixa.replaceWith(card('YouTube', p.nome, p.link, 'https://www.youtube.com/embed/videoseries?list=UU'+encodeURIComponent(id.slice(2)), true));
-  } else erro(caixa, 'Para links com @nome, informe a chave da API e clique em Atualizar. Ou use o link youtube.com/channel/UC…');
-}
-
-function desenhar(){
-  const n = ++rodada;
-  $('mosaico').replaceChildren();
-  for(const p of perfis){
-    let u, host='', rede='';
-    try{ u = new URL(p.link); host = u.hostname.replace(/^(www|m)\./,''); }catch{}
-    rede = {'youtube.com':'YouTube','tiktok.com':'TikTok','instagram.com':'Instagram','facebook.com':'Facebook'}[host]||'';
-    if($('filtro').value && rede!==$('filtro').value) continue;
-    const user = u ? u.pathname.split('/').filter(Boolean)[0] : '';
-    let src = '';
-    if(user && rede==='TikTok') src='https://www.tiktok.com/embed/'+user;
-    if(user && rede==='Instagram') src='https://www.instagram.com/'+user+'/embed/';
-    if(user && rede==='Facebook') src='https://www.facebook.com/plugins/page.php?tabs=timeline&width=340&height=600&href='+encodeURIComponent(p.link);
-    const el = card(rede, p.nome, p.link, src);
-    $('mosaico').append(el);
-    if(rede==='YouTube') youtube(p,u,el).catch(e=>{ if(n===rodada) erro(el,e.message); });
-    else if(!src) erro(el,'Link não reconhecido. Use o endereço completo do perfil, começando com https://');
-  }
-}
-
-function carregar(texto){
-  try{ perfis = lerCSV(texto); $('aviso').textContent = perfis.length+' perfis carregados.'; desenhar(); }
-  catch(e){ $('aviso').textContent = e.message; }
-}
-$('arquivo').onchange = async e => e.target.files[0] && carregar(await e.target.files[0].text());
-$('filtro').onchange = $('atualizar').onclick = desenhar;
-// Carrega perfis.csv da mesma pasta quando a página é servida por HTTP
-fetch('perfis.csv',{cache:'no-store'}).then(r=>r.ok?r.text():Promise.reject()).then(carregar).catch(()=>{});
+$('tam').oninput = e => $('mosaico').style.setProperty('--t', e.target.value + 'px');
+$('n').onchange = $('atualizar').onclick = carregar;
+carregar();
 </script>
 </body>
 </html>
